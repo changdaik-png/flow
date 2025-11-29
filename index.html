@@ -1,0 +1,450 @@
+import React, { useState } from 'react';
+import { Copy, Video, MessageSquare, Wand2, RefreshCw, Check, Film, Aperture, Palette, Dice5, Languages, Loader2 } from
+'lucide-react';
+
+const FlowPromptGen = () => {
+// 상태 관리
+const [subject, setSubject] = useState('');
+const [action, setAction] = useState('');
+const [environment, setEnvironment] = useState('');
+const [dialogue, setDialogue] = useState('');
+const [aspectRatio, setAspectRatio] = useState('--ar 16:9');
+const [stylePreset, setStylePreset] = useState('cinematic');
+
+const [generatedPrompt, setGeneratedPrompt] = useState('');
+const [copied, setCopied] = useState(false);
+
+// 번역 로딩 상태 (각 필드별)
+const [translatingField, setTranslatingField] = useState(null);
+
+// Gemini API 키 (런타임 환경에서 제공됨)
+const apiKey = "";
+
+// 번역 함수 (Gemini API 사용)
+const translateToEnglish = async (text, fieldName, setter) => {
+if (!text.trim()) return;
+
+setTranslatingField(fieldName);
+
+try {
+const response = await fetch(
+`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+{
+method: 'POST',
+headers: {
+'Content-Type': 'application/json',
+},
+body: JSON.stringify({
+contents: [{
+parts: [{
+text: `Translate the following text into natural, descriptive English suitable for a video generation prompt. Only
+output the translated English text, no explanations.\n\nText: "${text}"`
+}]
+}]
+})
+}
+);
+
+const data = await response.json();
+
+if (data.candidates && data.candidates[0].content) {
+const translatedText = data.candidates[0].content.parts[0].text.trim();
+setter(translatedText);
+} else {
+console.error("Translation API response error", data);
+alert("번역에 실패했습니다. 잠시 후 다시 시도해주세요.");
+}
+} catch (error) {
+console.error("Translation error:", error);
+alert("번역 중 오류가 발생했습니다.");
+} finally {
+setTranslatingField(null);
+}
+};
+
+// 스타일 프리셋 정의
+const styles = {
+cinematic: "cinematic lighting, 8k, highly detailed, photorealistic, shallow depth of field, bokeh, movie scene, color
+graded",
+anime: "anime style, vibrant colors, studio ghibli style, 2D animation, cel shading, detailed lines, 4k",
+documentary: "raw footage, national geographic style, natural lighting, sharp focus, 4k, ultra realistic, gopro angle",
+cyberpunk: "neon lights, futuristic, cyberpunk aesthetic, volumetric lighting, night city vibe, glowing, high contrast,
+8k",
+fantasy: "ethereal lighting, dreamlike, soft focus, magical atmosphere, detailed textures, oil painting style, 8k"
+};
+
+// 랜덤 데이터 소스
+const randomData = {
+subjects: [
+"A futuristic female cyborg with glowing blue eyes",
+"A cute fluffy cat wearing steampunk goggles",
+"A mysterious wizard holding a crystal staff",
+"A professional astronaut in a white spacesuit",
+"A samurai warrior with silver hair",
+"A cyberpunk detective in a trench coat",
+"A golden retriever puppy playing with a ball"
+],
+actions: [
+"looking at the horizon",
+"walking confidently through the crowd",
+"drinking coffee in a cafe",
+"fighting with a laser sword",
+"examining a glowing artifact",
+"running fast from an explosion",
+"smiling gently at the camera"
+],
+environments: [
+"neon city street at rainy night",
+"sunny tropical beach with palm trees",
+"inside a high-tech spaceship cockpit",
+"ancient library filled with dusty books",
+"snowy mountain peak at sunset",
+"mystical forest with glowing plants",
+"busy cyberpunk market"
+],
+dialogues: [
+"I can't believe this is actually happening.",
+"We need to go, right now!",
+"Look at that view... it's beautiful.",
+"Mission accomplished. Returning to base.",
+"Hello? Is anyone there?",
+"이게 정말 가능한 일인가요?", // 한국어 예시
+"빨리 도망쳐야 해!",
+"",
+""
+]
+};
+
+// 랜덤 채우기 함수
+const handleRandom = () => {
+const rSubject = randomData.subjects[Math.floor(Math.random() * randomData.subjects.length)];
+const rAction = randomData.actions[Math.floor(Math.random() * randomData.actions.length)];
+const rEnvironment = randomData.environments[Math.floor(Math.random() * randomData.environments.length)];
+const rDialogue = randomData.dialogues[Math.floor(Math.random() * randomData.dialogues.length)];
+
+const styleKeys = Object.keys(styles);
+const rStyle = styleKeys[Math.floor(Math.random() * styleKeys.length)];
+
+setSubject(rSubject);
+setAction(rAction);
+setEnvironment(rEnvironment);
+setDialogue(rDialogue);
+setStylePreset(rStyle);
+setGeneratedPrompt('');
+};
+
+// 한글 감지 헬퍼 함수
+const hasKorean = (text) => /[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(text);
+
+// 프롬프트 생성 로직
+const generatePrompt = () => {
+// 1. 기본 요소 결합
+let promptParts = [];
+
+// 주체 (Subject)
+if (subject) promptParts.push(subject);
+
+// 행동 (Action) & 대사 처리 로직
+let actionPart = action;
+
+if (dialogue.trim().length > 0) {
+// 대사 언어 감지
+const isKoreanDialogue = hasKorean(dialogue);
+const languageTag = isKoreanDialogue ? "speaking Korean" : "speaking English";
+
+// 대사가 있으면 카메라 응시, 말하기, 언어 태그 추가
+const speechTags = `looking directly at camera, speaking naturally, ${languageTag}, moving mouth, expressive facial
+emotion, talking head`;
+actionPart = actionPart ? `${actionPart}, ${speechTags}` : speechTags;
+}
+
+if (actionPart) promptParts.push(actionPart);
+
+// 환경 (Environment)
+if (environment) promptParts.push(environment);
+
+// 대사 텍스트 추가
+if (dialogue.trim().length > 0) {
+promptParts.push(`Dialogue: "${dialogue}"`);
+}
+
+// 스타일 및 품질 태그
+promptParts.push(styles[stylePreset]);
+
+// 최종 조립
+let finalString = promptParts.join(', ');
+
+// 비율 추가
+finalString += ` ${aspectRatio}`;
+
+setGeneratedPrompt(finalString);
+};
+
+// 복사 기능 (Fallback)
+const handleCopy = () => {
+if (!generatedPrompt) return;
+
+try {
+const textArea = document.createElement("textarea");
+textArea.value = generatedPrompt;
+textArea.style.position = "fixed";
+textArea.style.left = "-9999px";
+textArea.style.top = "0";
+document.body.appendChild(textArea);
+textArea.focus();
+textArea.select();
+const successful = document.execCommand('copy');
+document.body.removeChild(textArea);
+
+if (successful) {
+setCopied(true);
+setTimeout(() => setCopied(false), 2000);
+}
+} catch (err) {
+console.error("Copy failed: ", err);
+}
+};
+
+// 입력값 초기화
+const handleReset = () => {
+setSubject('');
+setAction('');
+setEnvironment('');
+setDialogue('');
+setGeneratedPrompt('');
+};
+
+return (
+<div className="min-h-screen bg-slate-900 text-slate-100 font-sans selection:bg-indigo-500 selection:text-white">
+    <div className="max-w-4xl mx-auto p-6">
+
+        {/* Header */}
+        <header className="mb-10 text-center border-b border-slate-700 pb-8">
+            <div className="flex items-center justify-center gap-3 mb-2">
+                <Video className="w-10 h-10 text-indigo-400" />
+                <h1
+                    className="text-4xl font-extrabold tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400">
+                    FLOW Video Director
+                </h1>
+            </div>
+            <p className="text-slate-400 text-sm">
+                최고 품질의 AI 비디오를 위한 황금비율 프롬프트 생성기 (한/영 자동 번역 지원)
+            </p>
+        </header>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+            {/* Left Column: Input Form */}
+            <div className="space-y-6 bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700/50">
+                <h2 className="text-xl font-semibold flex items-center gap-2 text-indigo-300">
+                    <Film className="w-5 h-5" /> 장면 설계 (Input)
+                </h2>
+
+                {/* Subject Input with Translation */}
+                <div>
+                    <label className="block text-sm font-medium text-slate-400 mb-1">
+                        1. 주체 (누가/무엇이?)
+                    </label>
+                    <div className="flex gap-2">
+                        <input type="text" value={subject} onChange={(e)=> setSubject(e.target.value)}
+                        placeholder="예: 빛나는 눈을 가진 사이보그 여성"
+                        className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm focus:ring-2
+                        focus:ring-indigo-500 focus:border-transparent outline-none transition"
+                        />
+                        <button onClick={()=> translateToEnglish(subject, 'subject', setSubject)}
+                            disabled={translatingField === 'subject' || !subject}
+                            className="px-3 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-300 transition
+                            disabled:opacity-50"
+                            title="영어로 번역"
+                            >
+                            {translatingField === 'subject' ?
+                            <Loader2 className="w-4 h-4 animate-spin" /> :
+                            <Languages className="w-4 h-4" />}
+                        </button>
+                    </div>
+                </div>
+
+                {/* Action Input with Translation */}
+                <div>
+                    <label className="block text-sm font-medium text-slate-400 mb-1">
+                        2. 행동 (무엇을 하는가?)
+                    </label>
+                    <div className="flex gap-2">
+                        <input type="text" value={action} onChange={(e)=> setAction(e.target.value)}
+                        placeholder="예: 빗속을 걸어가고 있다"
+                        className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm focus:ring-2
+                        focus:ring-indigo-500 focus:border-transparent outline-none transition"
+                        />
+                        <button onClick={()=> translateToEnglish(action, 'action', setAction)}
+                            disabled={translatingField === 'action' || !action}
+                            className="px-3 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-300 transition
+                            disabled:opacity-50"
+                            title="영어로 번역"
+                            >
+                            {translatingField === 'action' ?
+                            <Loader2 className="w-4 h-4 animate-spin" /> :
+                            <Languages className="w-4 h-4" />}
+                        </button>
+                    </div>
+                </div>
+
+                {/* Dialogue Input */}
+                <div className="bg-indigo-900/20 p-4 rounded-xl border border-indigo-500/30">
+                    <label className="block text-sm font-medium text-indigo-300 mb-1 flex items-center gap-2">
+                        <MessageSquare className="w-4 h-4" /> 3. 대사 (옵션)
+                    </label>
+                    <input type="text" value={dialogue} onChange={(e)=> setDialogue(e.target.value)}
+                    placeholder="한국어/영어 대사를 입력하세요 (언어 자동 감지)"
+                    className="w-full bg-slate-900 border border-indigo-500/50 rounded-lg p-3 text-sm focus:ring-2
+                    focus:ring-indigo-500 outline-none transition text-indigo-100 placeholder-indigo-300/30"
+                    />
+                    {dialogue && (
+                    <p className="text-xs text-indigo-400 mt-2 flex items-center gap-1">
+                        <Check className="w-3 h-3" />
+                        {hasKorean(dialogue) ? "한국어 대사 감지됨 (speaking Korean 적용)" : "영어/기타 대사 감지됨 (speaking English 적용)"}
+                    </p>
+                    )}
+                </div>
+
+                {/* Environment Input with Translation */}
+                <div>
+                    <label className="block text-sm font-medium text-slate-400 mb-1">
+                        4. 배경 및 환경
+                    </label>
+                    <div className="flex gap-2">
+                        <input type="text" value={environment} onChange={(e)=> setEnvironment(e.target.value)}
+                        placeholder="예: 네온 사인이 빛나는 도시의 밤거리"
+                        className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm focus:ring-2
+                        focus:ring-indigo-500 focus:border-transparent outline-none transition"
+                        />
+                        <button onClick={()=> translateToEnglish(environment, 'environment', setEnvironment)}
+                            disabled={translatingField === 'environment' || !environment}
+                            className="px-3 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-300 transition
+                            disabled:opacity-50"
+                            title="영어로 번역"
+                            >
+                            {translatingField === 'environment' ?
+                            <Loader2 className="w-4 h-4 animate-spin" /> :
+                            <Languages className="w-4 h-4" />}
+                        </button>
+                    </div>
+                </div>
+
+                {/* Options */}
+                <div className="grid grid-cols-2 gap-4">
+                    <div>
+                        <label className="block text-sm font-medium text-slate-400 mb-1 flex items-center gap-1">
+                            <Palette className="w-4 h-4" /> 스타일
+                        </label>
+                        <select value={stylePreset} onChange={(e)=> setStylePreset(e.target.value)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm focus:ring-2
+                            focus:ring-indigo-500 outline-none"
+                            >
+                            <option value="cinematic">🎬 영화 (Cinematic)</option>
+                            <option value="anime">🎨 애니메이션 (Anime)</option>
+                            <option value="documentary">📷 다큐멘터리 (Realistic)</option>
+                            <option value="cyberpunk">🌃 사이버펑크 (Cyberpunk)</option>
+                            <option value="fantasy">🧚 판타지 (Fantasy)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-slate-400 mb-1 flex items-center gap-1">
+                            <Aperture className="w-4 h-4" /> 화면 비율
+                        </label>
+                        <select value={aspectRatio} onChange={(e)=> setAspectRatio(e.target.value)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm focus:ring-2
+                            focus:ring-indigo-500 outline-none"
+                            >
+                            <option value="--ar 16:9">와이드 (16:9)</option>
+                            <option value="--ar 9:16">숏폼/릴스 (9:16)</option>
+                            <option value="--ar 1:1">정방형 (1:1)</option>
+                            <option value="--ar 2.35:1">시네마스코프 (2.35:1)</option>
+                        </select>
+                    </div>
+                </div>
+
+                {/* Buttons */}
+                <div className="flex gap-3 pt-4">
+                    <button onClick={generatePrompt}
+                        className="flex-1 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition shadow-lg shadow-indigo-500/20 active:scale-95">
+                        <Wand2 className="w-5 h-5" /> 프롬프트 생성
+                    </button>
+
+                    <button onClick={handleRandom}
+                        className="px-4 py-3 bg-violet-700 hover:bg-violet-600 rounded-xl text-white transition shadow-lg shadow-violet-500/20 active:scale-95"
+                        title="랜덤 자동 완성">
+                        <Dice5 className="w-5 h-5" />
+                    </button>
+
+                    <button onClick={handleReset}
+                        className="px-4 py-3 bg-slate-700 hover:bg-slate-600 rounded-xl text-slate-300 transition"
+                        title="초기화">
+                        <RefreshCw className="w-5 h-5" />
+                    </button>
+                </div>
+            </div>
+
+            {/* Right Column: Output */}
+            <div className="space-y-6">
+
+                {/* Prompt Output */}
+                <div className="bg-slate-800 p-6 rounded-2xl shadow-xl border border-slate-700/50 h-full flex flex-col">
+                    <h2 className="text-xl font-semibold flex items-center gap-2 text-emerald-400 mb-4">
+                        <Video className="w-5 h-5" /> 결과 (Result)
+                    </h2>
+
+                    <div
+                        className="flex-1 bg-slate-950 rounded-xl p-4 border border-slate-700 relative group overflow-hidden">
+                        {generatedPrompt ? (
+                        <p className="text-slate-300 leading-relaxed break-words text-sm font-mono">
+                            {generatedPrompt}
+                        </p>
+                        ) : (
+                        <div className="h-full flex flex-col items-center justify-center text-slate-600 gap-3">
+                            <Wand2 className="w-10 h-10 opacity-20" />
+                            <p>왼쪽에서 한국어로 입력하고, 번역 버튼(🌐)을 활용해보세요.</p>
+                        </div>
+                        )}
+                    </div>
+
+                    {/* Actions */}
+                    <div className="mt-4 flex flex-col gap-3">
+                        <button onClick={handleCopy} disabled={!generatedPrompt} className={`w-full py-3 rounded-xl
+                            font-semibold flex items-center justify-center gap-2 transition ${ copied
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-700 hover:bg-slate-600 text-slate-200 disabled:opacity-50 disabled:cursor-not-allowed'
+                            }`}>
+                            {copied ? (
+                            <>
+                                <Check className="w-5 h-5" /> 복사 완료!
+                            </>
+                            ) : (
+                            <>
+                                <Copy className="w-5 h-5" /> 프롬프트 복사
+                            </>
+                            )}
+                        </button>
+                    </div>
+
+                    {/* Dialogue Box (Reference) */}
+                    {dialogue && (
+                    <div className="mt-6 border-t border-slate-700 pt-6">
+                        <h3 className="text-sm font-semibold text-slate-400 mb-2">참고용 대사 스크립트</h3>
+                        <div className="bg-slate-900 p-3 rounded-lg border-l-4 border-indigo-500">
+                            <p className="text-indigo-100 italic">"{dialogue}"</p>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-2">
+                            * 위 프롬프트로 영상 생성 후, 이 대사를 TTS(음성) 툴에 입력하세요.
+                        </p>
+                    </div>
+                    )}
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+);
+};
+
+export default FlowPromptGen;
